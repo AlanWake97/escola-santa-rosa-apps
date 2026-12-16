@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Estoque Centro Educacional Santa Rosa de Lima</title>
+<meta name="claude:search" content="App de controle de estoque escolar com duas categorias — produtos de limpeza e alimentos — para cadastrar itens, registrar entradas e saídas, alertar estoque baixo e validade. Mesma identidade visual verde do app de controle de refeições. Lembra um sistema simples de almoxarifado.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --verde:#2f9e5c; --verde-esc:#1f7a44; --laranja:#f5a623; --vermelho:#e05a4e;
+    --bg:#f6f8f6; --card:#ffffff; --texto:#1c2b22; --muted:#6b7b71; --borda:#e1e8e2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#101512; --card:#1a221c; --texto:#eaf2ec; --muted:#93a39a; --borda:#2b362f; }
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--texto);}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  header{background:var(--verde);color:#fff;padding:18px 20px;display:flex;align-items:center;gap:12px;}
+  header h1{margin:0;font-size:1.3rem;flex:1;}
+  header p{margin:4px 0 0;font-size:.85rem;opacity:.9;}
+  .btn-voltar{background:rgba(255,255,255,.18);border:none;color:#fff;padding:8px 14px;border-radius:8px;font-size:.9rem;cursor:pointer;}
+
+  main{padding:18px;max-width:900px;margin:0 auto;padding-bottom:60px;}
+  section{display:none;}
+  section.ativa{display:block;}
+
+  .card{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:18px;margin-bottom:16px;}
+  h2{margin-top:0;font-size:1.1rem;}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px;}
+  input[type=text], input[type=number], input[type=date], select{width:100%;padding:12px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;background:var(--bg);color:var(--texto);}
+  button.primario{background:var(--verde);color:#fff;border:none;padding:12px 18px;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;margin-top:10px;}
+  button.secundario{background:var(--bg);color:var(--texto);border:1px solid var(--borda);padding:10px 16px;border-radius:10px;font-size:.9rem;cursor:pointer;}
+  button:active{transform:scale(.98);}
+
+  .home-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:10px;}
+  .home-botao{background:var(--card);border:2px solid var(--borda);border-radius:18px;padding:34px 20px;text-align:center;cursor:pointer;font-size:1.15rem;font-weight:700;color:var(--texto);}
+  .home-botao:hover{border-color:var(--verde);}
+  .home-botao .emoji{font-size:2.6rem;display:block;margin-bottom:10px;}
+  .home-botao .sub{display:block;font-size:.8rem;font-weight:400;color:var(--muted);margin-top:6px;}
+
+  .tipos{display:flex;gap:10px;margin:14px 0;}
+  .tipos button{flex:1;padding:14px;border-radius:12px;border:2px solid var(--borda);background:var(--card);font-size:.95rem;font-weight:600;cursor:pointer;color:var(--texto);}
+  .tipos button.selecionado{border-color:var(--verde);background:var(--verde);color:#fff;}
+  .tipos button[data-tipo="saida"].selecionado{border-color:var(--vermelho);background:var(--vermelho);}
+
+  table{width:100%;border-collapse:collapse;font-size:.88rem;}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--borda);}
+  th{color:var(--muted);font-weight:600;}
+
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.72rem;font-weight:600;}
+  .badge.ok{background:rgba(47,158,92,.15);color:var(--verde-esc);}
+  .badge.baixo{background:rgba(224,90,78,.15);color:var(--vermelho);}
+  .badge.vencendo{background:rgba(245,166,35,.18);color:#8a5a00;}
+  .badge.vencido{background:rgba(224,90,78,.2);color:var(--vermelho);}
+
+  .feedback{border-radius:14px;padding:16px;text-align:center;margin-top:12px;font-size:1rem;display:none;}
+  .feedback.ok{background:rgba(47,158,92,.15);border:2px solid var(--verde);display:block;}
+  .feedback.erro{background:rgba(224,90,78,.15);border:2px solid var(--vermelho);display:block;}
+</style>
+</head>
+<body>
+
+<header>
+  <button class="btn-voltar" id="btn-voltar" style="display:none;">← Voltar</button>
+  <div>
+    <h1 id="titulo-topo">📦 Estoque Centro Educacional Santa Rosa de Lima</h1>
+    <p id="subtitulo-topo">Controle de estoque da escola</p>
+  </div>
+</header>
+
+<main>
+
+  <!-- HOME -->
+  <section id="view-home" class="ativa">
+    <div class="home-grid">
+      <div class="home-botao" data-categoria="limpeza">
+        <span class="emoji">🧴</span>
+        Produtos de Limpeza
+        <span class="sub">Ver itens, entradas e saídas</span>
+      </div>
+      <div class="home-botao" data-categoria="alimentos">
+        <span class="emoji">🍎</span>
+        Alimentos
+        <span class="sub">Ver itens, entradas e saídas</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CATEGORIA -->
+  <section id="view-categoria">
+    <div class="card">
+      <label>Quem está registrando (seu nome)</label>
+      <input type="text" id="campo-quem" placeholder="Ex: Maria">
+    </div>
+
+    <div class="card">
+      <h2>Registrar movimentação</h2>
+      <label>Item</label>
+      <select id="select-item-mov"></select>
+
+      <div class="tipos" id="tipos-mov">
+        <button type="button" data-tipo="entrada">➕ Entrada</button>
+        <button type="button" data-tipo="saida">➖ Saída</button>
+      </div>
+
+      <label>Quantidade</label>
+      <input type="number" id="qtd-mov" min="0" step="any" placeholder="Ex: 5">
+
+      <button class="primario" id="btn-registrar-mov">Registrar</button>
+      <div id="feedback-mov" class="feedback"></div>
+    </div>
+
+    <div class="card">
+      <h2>Itens cadastrados</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Qtd</th><th>Un.</th><th>Mín.</th><th>Validade</th><th>Status</th></tr></thead>
+        <tbody id="tabela-itens"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Cadastrar novo item</h2>
+      <label>Nome</label>
+      <input type="text" id="novo-item-nome" placeholder="Ex: Detergente">
+      <label>Unidade</label>
+      <input type="text" id="novo-item-unidade" placeholder="Ex: unidade, litro, kg, pacote">
+      <label>Quantidade inicial</label>
+      <input type="number" id="novo-item-qtd" min="0" step="any" value="0">
+      <label>Estoque mínimo (para alerta)</label>
+      <input type="number" id="novo-item-minimo" min="0" step="any" value="0">
+      <label>Validade (opcional)</label>
+      <input type="date" id="novo-item-validade">
+      <button class="primario" id="btn-cadastrar-item">Cadastrar item</button>
+    </div>
+
+    <div class="card">
+      <h2>Histórico de movimentações</h2>
+      <table>
+        <thead><tr><th>Data</th><th>Item</th><th>Tipo</th><th>Qtd</th><th>Quem</th></tr></thead>
+        <tbody id="tabela-historico"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  const NOMES_CATEGORIA = {limpeza:'Produtos de Limpeza', alimentos:'Alimentos'};
+  const EMOJI_CATEGORIA = {limpeza:'🧴', alimentos:'🍎'};
+  let categoriaAtual = null;
+  let tipoMovSelecionado = null;
+
+  // ---------- IndexedDB ----------
+  const DB_NAME='estoqueSRL', DB_VERSION=1;
+  let dbp = new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e)=>{
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('itens')){
+        const st = d.createObjectStore('itens',{keyPath:'id',autoIncrement:true});
+        st.createIndex('categoria','categoria');
+      }
+      if(!d.objectStoreNames.contains('movimentos')){
+        const st2 = d.createObjectStore('movimentos',{keyPath:'id',autoIncrement:true});
+        st2.createIndex('categoria','categoria');
+        st2.createIndex('itemId','itemId');
+      }
+    };
+    req.onsuccess=(e)=>resolve(e.target.result);
+    req.onerror=(e)=>reject(e.target.error);
+  });
+
+  function tx(store, modo){ return dbp.then(db=>db.transaction(store,modo).objectStore(store)); }
+
+  function addItem(item){ return tx('itens','readwrite').then(s=>new Promise((res,rej)=>{
+    const r=s.add(item); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+  function updateItem(item){ return tx('itens','readwrite').then(s=>new Promise((res,rej)=>{
+    const r=s.put(item); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  })); }
+  function getItem(id){ return tx('itens','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.get(id); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+  function getAllItens(){ return tx('itens','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+  function addMovimento(mov){ return tx('movimentos','readwrite').then(s=>new Promise((res,rej)=>{
+    const r=s.add(mov); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  })); }
+  function getAllMovimentos(){ return tx('movimentos','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function hojeStr(){ return new Date().toISOString().slice(0,10); }
+
+  // ---------- Navegação ----------
+  document.querySelectorAll('.home-botao').forEach(b=>{
+    b.addEventListener('click', ()=>abrirCategoria(b.dataset.categoria));
+  });
+  document.getElementById('btn-voltar').addEventListener('click', irParaHome);
+
+  function irParaHome(){
+    categoriaAtual = null;
+    document.getElementById('view-home').classList.add('ativa');
+    document.getElementById('view-categoria').classList.remove('ativa');
+    document.getElementById('btn-voltar').style.display='none';
+    document.getElementById('titulo-topo').textContent = '📦 Estoque Centro Educacional Santa Rosa de Lima';
+    document.getElementById('subtitulo-topo').textContent = 'Controle de estoque da escola';
+  }
+
+  async function abrirCategoria(categoria){
+    categoriaAtual = categoria;
+    document.getElementById('view-home').classList.remove('ativa');
+    document.getElementById('view-categoria').classList.add('ativa');
+    document.getElementById('btn-voltar').style.display='inline-block';
+    document.getElementById('titulo-topo').textContent = EMOJI_CATEGORIA[categoria]+' '+NOMES_CATEGORIA[categoria];
+    document.getElementById('subtitulo-topo').textContent = 'Itens, entradas e saídas';
+
+    const quemSalvo = localStorage.getItem('estoqueQuem');
+    if(quemSalvo) document.getElementById('campo-quem').value = quemSalvo;
+
+    tipoMovSelecionado = null;
+    document.querySelectorAll('#tipos-mov button').forEach(b=>b.classList.remove('selecionado'));
+    document.getElementById('feedback-mov').className = 'feedback';
+    document.getElementById('feedback-mov').innerHTML = '';
+    document.getElementById('qtd-mov').value = '';
+
+    await renderTudo();
+  }
+
+  document.querySelectorAll('#tipos-mov button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      tipoMovSelecionado = b.dataset.tipo;
+      document.querySelectorAll('#tipos-mov button').forEach(x=>x.classList.toggle('selecionado', x===b));
+    });
+  });
+
+  async function renderTudo(){
+    await renderSelectItens();
+    await renderTabelaItens();
+    await renderHistorico();
+  }
+
+  async function renderSelectItens(){
+    const itens = (await getAllItens()).filter(i=>i.categoria===categoriaAtual);
+    const sel = document.getElementById('select-item-mov');
+    sel.innerHTML = itens.map(i=>'<option value="'+i.id+'">'+escapeHtml(i.nome)+'</option>').join('') ||
+      '<option value="">Cadastre um item primeiro</option>';
+  }
+
+  function statusItem(item){
+    const hoje = hojeStr();
+    if(item.validade && item.validade < hoje) return {classe:'vencido', texto:'Vencido'};
+    if(item.minimo>0 && item.quantidade <= item.minimo) return {classe:'baixo', texto:'Estoque baixo'};
+    if(item.validade){
+      const dias = (new Date(item.validade) - new Date(hoje)) / (1000*60*60*24);
+      if(dias>=0 && dias<=7) return {classe:'vencendo', texto:'Vence em breve'};
+    }
+    return {classe:'ok', texto:'OK'};
+  }
+
+  async function renderTabelaItens(){
+    const itens = (await getAllItens()).filter(i=>i.categoria===categoriaAtual);
+    const tbody = document.getElementById('tabela-itens');
+    tbody.innerHTML = itens.map(i=>{
+      const st = statusItem(i);
+      return '<tr><td>'+escapeHtml(i.nome)+'</td><td>'+i.quantidade+'</td><td>'+escapeHtml(i.unidade||'')+'</td><td>'+i.minimo+'</td><td>'+(i.validade||'—')+'</td><td><span class="badge '+st.classe+'">'+st.texto+'</span></td></tr>';
+    }).join('') || '<tr><td colspan="6" style="color:var(--muted)">Nenhum item cadastrado ainda nesta categoria.</td></tr>';
+  }
+
+  async function renderHistorico(){
+    const movs = (await getAllMovimentos()).filter(m=>m.categoria===categoriaAtual)
+      .sort((a,b)=> b.timestamp.localeCompare(a.timestamp)).slice(0,50);
+    const tbody = document.getElementById('tabela-historico');
+    tbody.innerHTML = movs.map(m=>{
+      const dataFmt = m.timestamp.slice(0,16).replace('T',' ');
+      const tipoTxt = m.tipo==='entrada' ? '➕ Entrada' : '➖ Saída';
+      return '<tr><td>'+dataFmt+'</td><td>'+escapeHtml(m.itemNome)+'</td><td>'+tipoTxt+'</td><td>'+m.quantidade+'</td><td>'+escapeHtml(m.quem||'—')+'</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="color:var(--muted)">Nenhuma movimentação registrada ainda.</td></tr>';
+  }
+
+  // ---------- Registrar movimentação ----------
+  document.getElementById('btn-registrar-mov').addEventListener('click', async ()=>{
+    const fb = document.getElementById('feedback-mov');
+    const itemId = parseInt(document.getElementById('select-item-mov').value, 10);
+    const qtd = parseFloat(document.getElementById('qtd-mov').value);
+    const quem = document.getElementById('campo-quem').value.trim();
+
+    if(!itemId){ fb.className='feedback erro'; fb.innerHTML='Cadastre um item antes de registrar.'; return; }
+    if(!tipoMovSelecionado){ fb.className='feedback erro'; fb.innerHTML='Escolha Entrada ou Saída.'; return; }
+    if(!qtd || qtd<=0){ fb.className='feedback erro'; fb.innerHTML='Informe uma quantidade válida.'; return; }
+    if(!quem){ fb.className='feedback erro'; fb.innerHTML='Informe quem está registrando.'; return; }
+
+    const item = await getItem(itemId);
+    if(!item){ fb.className='feedback erro'; fb.innerHTML='Item não encontrado.'; return; }
+
+    if(tipoMovSelecionado==='saida' && qtd > item.quantidade){
+      fb.className='feedback erro';
+      fb.innerHTML='Saída maior que o estoque atual ('+item.quantidade+' '+escapeHtml(item.unidade||'')+').';
+      return;
+    }
+
+    item.quantidade = tipoMovSelecionado==='entrada' ? item.quantidade + qtd : item.quantidade - qtd;
+    await updateItem(item);
+
+    const agora = new Date();
+    await addMovimento({
+      itemId: item.id, categoria: categoriaAtual, itemNome: item.nome,
+      tipo: tipoMovSelecionado, quantidade: qtd, quem: quem, timestamp: agora.toISOString()
+    });
+
+    try{ localStorage.setItem('estoqueQuem', quem); }catch(e){}
+
+    fb.className='feedback ok';
+    fb.innerHTML = (tipoMovSelecionado==='entrada'?'➕ Entrada':'➖ Saída')+' registrada — novo saldo de '+escapeHtml(item.nome)+': '+item.quantidade+' '+escapeHtml(item.unidade||'');
+    document.getElementById('qtd-mov').value = '';
+
+    await renderTabelaItens();
+    await renderHistorico();
+  });
+
+  // ---------- Cadastrar item ----------
+  document.getElementById('btn-cadastrar-item').addEventListener('click', async ()=>{
+    const nome = document.getElementById('novo-item-nome').value.trim();
+    const unidade = document.getElementById('novo-item-unidade').value.trim();
+    const quantidade = parseFloat(document.getElementById('novo-item-qtd').value) || 0;
+    const minimo = parseFloat(document.getElementById('novo-item-minimo').value) || 0;
+    const validade = document.getElementById('novo-item-validade').value || '';
+
+    if(!nome) return;
+
+    await addItem({categoria:categoriaAtual, nome, unidade, quantidade, minimo, validade});
+
+    document.getElementById('novo-item-nome').value='';
+    document.getElementById('novo-item-unidade').value='';
+    document.getElementById('novo-item-qtd').value='0';
+    document.getElementById('novo-item-minimo').value='0';
+    document.getElementById('novo-item-validade').value='';
+
+    await renderSelectItens();
+    await renderTabelaItens();
+  });
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Controle de Refeições do Núcleo</title>
+<meta name="claude:search" content="App para contabilizar refeições escolares por QR code: cadastro de alunos com crachá para imprimir, tela de leitura/registro na fila da merenda e contagem diária por aluno. Pensado para um tablet fixo na cantina, guarda tudo no próprio navegador, sem precisar de internet. Lembra um sistema de controle de ponto/catraca escolar.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root{
+    --verde:#2f9e5c; --verde-esc:#1f7a44; --laranja:#f5a623; --vermelho:#e05a4e;
+    --bg:#f6f8f6; --card:#ffffff; --texto:#1c2b22; --muted:#6b7b71; --borda:#e1e8e2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#101512; --card:#1a221c; --texto:#eaf2ec; --muted:#93a39a; --borda:#2b362f; }
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--texto);}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+  header{background:var(--verde);color:#fff;padding:18px 20px;}
+  header h1{margin:0;font-size:1.3rem;}
+  header p{margin:4px 0 0;font-size:.85rem;opacity:.9;}
+
+  nav.app-nav{display:flex;gap:6px;background:var(--card);padding:8px;overflow-x:auto;border-bottom:1px solid var(--borda);position:sticky;top:0;z-index:5;}
+  nav.app-nav button{flex:1;min-width:110px;padding:12px 8px;border:none;border-radius:10px;background:transparent;color:var(--texto);font-size:.95rem;font-weight:600;cursor:pointer;white-space:nowrap;}
+  nav.app-nav button.ativo{background:var(--verde);color:#fff;}
+
+  main{padding:18px;max-width:900px;margin:0 auto;padding-bottom:60px;}
+  section{display:none;}
+  section.ativa{display:block;}
+
+  .card{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:18px;margin-bottom:16px;}
+  h2{margin-top:0;font-size:1.1rem;}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px;}
+  input[type=text], input[type=time]{width:100%;padding:12px;border:1px solid var(--borda);border-radius:10px;font-size:1rem;background:var(--bg);color:var(--texto);}
+  button.primario{background:var(--verde);color:#fff;border:none;padding:12px 18px;border-radius:10px;font-size:1rem;font-weight:600;cursor:pointer;margin-top:10px;}
+  button.secundario{background:var(--bg);color:var(--texto);border:1px solid var(--borda);padding:10px 16px;border-radius:10px;font-size:.9rem;cursor:pointer;}
+  button:active{transform:scale(.98);}
+
+  .leitura-campo{font-size:1.4rem;text-align:center;padding:18px;}
+  .tipos{display:flex;gap:10px;margin:14px 0;}
+  .tipos button{flex:1;padding:16px;border-radius:12px;border:2px solid var(--borda);background:var(--card);font-size:1rem;font-weight:600;cursor:pointer;color:var(--texto);}
+  .tipos button.selecionado{border-color:var(--verde);background:var(--verde);color:#fff;}
+
+  .feedback{border-radius:14px;padding:22px;text-align:center;margin-top:16px;font-size:1.1rem;display:none;}
+  .feedback.ok{background:rgba(47,158,92,.15);border:2px solid var(--verde);display:block;}
+  .feedback.erro{background:rgba(224,90,78,.15);border:2px solid var(--vermelho);display:block;}
+  .feedback .nome{font-size:1.4rem;font-weight:700;margin-bottom:4px;}
+
+  table{width:100%;border-collapse:collapse;font-size:.9rem;}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--borda);}
+  th{color:var(--muted);font-weight:600;}
+
+  .lista-alunos .item{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--borda);}
+  .tag{background:var(--bg);border:1px solid var(--borda);border-radius:999px;padding:3px 10px;font-size:.75rem;color:var(--muted);}
+
+  .cracha-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;}
+  .cracha{border:2px dashed var(--borda);border-radius:14px;padding:14px;text-align:center;background:#fff;color:#111;}
+  .cracha .qr{display:flex;justify-content:center;margin:8px 0;}
+  .cracha .nome{font-weight:700;}
+  .cracha .turma{font-size:.85rem;color:#555;}
+  .cracha .codigo{font-size:.75rem;color:#777;margin-top:4px;}
+
+  .aviso{background:rgba(245,166,35,.15);border:1px solid var(--laranja);border-radius:10px;padding:10px 14px;font-size:.85rem;margin-bottom:14px;}
+
+  @media print{
+    nav.app-nav, .no-print{display:none!important;}
+    body{background:#fff;}
+    section{display:none!important;}
+    section.ativa{display:block!important;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🍽️ Controle de Refeições do Núcleo</h1>
+  <p>Leitura de QR code dos alunos na cantina</p>
+</header>
+
+<nav class="app-nav">
+  <button data-view="leitura" class="ativo">Leitura</button>
+  <button data-view="alunos">Alunos</button>
+  <button data-view="crachas">Crachás</button>
+  <button data-view="contagem">Contagem</button>
+  <button data-view="config">Horários</button>
+</nav>
+
+<main>
+
+  <!-- LEITURA -->
+  <section id="view-leitura" class="ativa">
+    <div class="card">
+      <h2>Registrar refeição</h2>
+      <label>Tipo de refeição (detectado automaticamente pelo horário, pode trocar)</label>
+      <div class="tipos" id="tipos-botoes">
+        <button type="button" data-tipo="cafe">☕ Café</button>
+        <button type="button" data-tipo="almoco">🍛 Almoço</button>
+      </div>
+
+      <label>Código do aluno (crachá/QR)</label>
+      <input type="text" id="campo-codigo" class="leitura-campo" placeholder="Aponte o leitor ou digite aqui" autofocus autocomplete="off">
+
+      <div id="feedback" class="feedback"></div>
+    </div>
+
+    <div class="card" style="text-align:center;">
+      <div style="font-size:.85rem;color:var(--muted);margin-bottom:6px;">QR code do aluno de teste — aponte seu leitor físico ou a câmera do celular para ele</div>
+      <div id="qr-teste" style="display:flex;justify-content:center;"></div>
+      <div style="font-size:.8rem;color:var(--muted);margin-top:6px;">ALU0001 · Aluno Teste</div>
+    </div>
+
+    <div class="card">
+      <h2>Hoje</h2>
+      <table>
+        <thead><tr><th>Aluno</th><th>Turma</th><th>Café</th><th>Almoço</th></tr></thead>
+        <tbody id="tabela-hoje"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ALUNOS -->
+  <section id="view-alunos">
+    <div class="card">
+      <h2>Cadastrar aluno</h2>
+      <label>Nome</label>
+      <input type="text" id="novo-nome" placeholder="Nome do aluno">
+      <label>Turma</label>
+      <input type="text" id="novo-turma" placeholder="Ex: 3º Ano A">
+      <button class="primario" id="btn-cadastrar">Cadastrar e gerar QR</button>
+    </div>
+
+    <div class="card lista-alunos">
+      <h2>Alunos cadastrados</h2>
+      <div id="lista-alunos"></div>
+    </div>
+  </section>
+
+  <!-- CRACHÁS -->
+  <section id="view-crachas">
+    <div class="card no-print">
+      <h2>Crachás para impressão</h2>
+      <p style="color:var(--muted);font-size:.9rem;">Recorte e plastifique. Para imprimir, use o atalho de impressão do seu navegador (Ctrl+P ou Cmd+P) — os botões e menus somem automaticamente na impressão.</p>
+    </div>
+    <div class="cracha-grid" id="grid-crachas"></div>
+  </section>
+
+  <!-- CONTAGEM -->
+  <section id="view-contagem">
+    <div class="card">
+      <h2>Contagem por aluno (total acumulado)</h2>
+      <table>
+        <thead><tr><th>Aluno</th><th>Turma</th><th>Café</th><th>Almoço</th><th>Total</th></tr></thead>
+        <tbody id="tabela-contagem"></tbody>
+      </table>
+      <button class="secundario" id="btn-copiar-csv" style="margin-top:12px;">Copiar como CSV</button>
+      <span id="copia-status" style="font-size:.85rem;color:var(--muted);margin-left:8px;"></span>
+    </div>
+  </section>
+
+  <!-- CONFIG -->
+  <section id="view-config">
+    <div class="card">
+      <h2>Horários das refeições</h2>
+      <p style="color:var(--muted);font-size:.9rem;">Usados para detectar automaticamente qual refeição está sendo servida.</p>
+      <label>Café da manhã — início</label>
+      <input type="time" id="cafe-ini">
+      <label>Café da manhã — fim</label>
+      <input type="time" id="cafe-fim">
+      <label>Almoço — início</label>
+      <input type="time" id="almoco-ini">
+      <label>Almoço — fim</label>
+      <input type="time" id="almoco-fim">
+      <button class="primario" id="btn-salvar-horarios">Salvar horários</button>
+    </div>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Navegação ----------
+  const botoesNav = document.querySelectorAll('nav.app-nav button');
+  botoesNav.forEach(b=>{
+    b.addEventListener('click', ()=>{
+      botoesNav.forEach(x=>x.classList.remove('ativo'));
+      b.classList.add('ativo');
+      document.querySelectorAll('main > section').forEach(s=>s.classList.remove('ativa'));
+      document.getElementById('view-'+b.dataset.view).classList.add('ativa');
+      if(b.dataset.view==='alunos') renderListaAlunos();
+      if(b.dataset.view==='crachas') renderCrachas();
+      if(b.dataset.view==='contagem') renderContagem();
+      if(b.dataset.view==='leitura'){ renderTabelaHoje(); setTimeout(()=>campoCodigo.focus(),30); }
+      if(b.dataset.view==='config') carregarHorarios();
+    });
+  });
+
+  // ---------- IndexedDB ----------
+  const DB_NAME='merendaDB', DB_VERSION=1;
+  let dbp = new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e)=>{
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('alunos')) d.createObjectStore('alunos',{keyPath:'codigo'});
+      if(!d.objectStoreNames.contains('registros')){
+        const st = d.createObjectStore('registros',{keyPath:'id',autoIncrement:true});
+        st.createIndex('codigo','codigo');
+        st.createIndex('data','data');
+      }
+    };
+    req.onsuccess=(e)=>resolve(e.target.result);
+    req.onerror=(e)=>reject(e.target.error);
+  });
+
+  function tx(store, modo){ return dbp.then(db=>db.transaction(store,modo).objectStore(store)); }
+
+  function addAluno(aluno){ return tx('alunos','readwrite').then(s=>new Promise((res,rej)=>{
+    const r=s.put(aluno); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  })); }
+
+  function getAllAlunos(){ return tx('alunos','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+
+  function getAluno(codigo){ return tx('alunos','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.get(codigo); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+
+  function addRegistro(reg){ return tx('registros','readwrite').then(s=>new Promise((res,rej)=>{
+    const r=s.add(reg); r.onsuccess=()=>res(); r.onerror=()=>rej(r.error);
+  })); }
+
+  function getAllRegistros(){ return tx('registros','readonly').then(s=>new Promise((res,rej)=>{
+    const r=s.getAll(); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+  })); }
+
+  function hojeStr(){ return new Date().toISOString().slice(0,10); }
+
+  // ---------- Seed de teste ----------
+  async function seedTeste(){
+    try{
+      const alunos = await getAllAlunos();
+      if(alunos.length===0){
+        await addAluno({codigo:'ALU0001', nome:'Aluno Teste', turma:'3º Ano A'});
+      }
+    }catch(e){ console.warn('seed falhou', e); }
+  }
+
+  // ---------- Código automático ----------
+  async function proximoCodigo(){
+    const alunos = await getAllAlunos();
+    const nums = alunos.map(a=>parseInt((a.codigo||'').replace('ALU',''),10)).filter(n=>!isNaN(n));
+    const max = nums.length? Math.max(...nums) : 0;
+    return 'ALU'+String(max+1).padStart(4,'0');
+  }
+
+  // ---------- Horários ----------
+  function horariosPadrao(){
+    return {cafeIni:'06:00', cafeFim:'09:00', almocoIni:'11:00', almocoFim:'13:30'};
+  }
+  function getHorarios(){
+    try{ return Object.assign(horariosPadrao(), JSON.parse(localStorage.getItem('horarios')||'{}')); }
+    catch(e){ return horariosPadrao(); }
+  }
+  function carregarHorarios(){
+    const h = getHorarios();
+    document.getElementById('cafe-ini').value = h.cafeIni;
+    document.getElementById('cafe-fim').value = h.cafeFim;
+    document.getElementById('almoco-ini').value = h.almocoIni;
+    document.getElementById('almoco-fim').value = h.almocoFim;
+  }
+  document.getElementById('btn-salvar-horarios').addEventListener('click', ()=>{
+    const h = {
+      cafeIni: document.getElementById('cafe-ini').value || horariosPadrao().cafeIni,
+      cafeFim: document.getElementById('cafe-fim').value || horariosPadrao().cafeFim,
+      almocoIni: document.getElementById('almoco-ini').value || horariosPadrao().almocoIni,
+      almocoFim: document.getElementById('almoco-fim').value || horariosPadrao().almocoFim,
+    };
+    try{ localStorage.setItem('horarios', JSON.stringify(h)); }catch(e){}
+    atualizarTipoAutomatico();
+    alert_fallback('Horários salvos.');
+  });
+  function alert_fallback(msg){
+    const el = document.getElementById('copia-status');
+    if(el){ el.textContent = msg; setTimeout(()=>{el.textContent='';},2000); }
+  }
+
+  function tipoAtualPorHorario(){
+    const h = getHorarios();
+    const agora = new Date().toTimeString().slice(0,5);
+    if(agora>=h.cafeIni && agora<=h.cafeFim) return 'cafe';
+    if(agora>=h.almocoIni && agora<=h.almocoFim) return 'almoco';
+    return null;
+  }
+
+  let tipoSelecionado = null;
+  function atualizarTipoAutomatico(){
+    const auto = tipoAtualPorHorario();
+    if(auto) selecionarTipo(auto);
+  }
+  function selecionarTipo(tipo){
+    tipoSelecionado = tipo;
+    document.querySelectorAll('#tipos-botoes button').forEach(b=>{
+      b.classList.toggle('selecionado', b.dataset.tipo===tipo);
+    });
+  }
+  document.querySelectorAll('#tipos-botoes button').forEach(b=>{
+    b.addEventListener('click', ()=>selecionarTipo(b.dataset.tipo));
+  });
+
+  // ---------- Leitura / registro ----------
+  const campoCodigo = document.getElementById('campo-codigo');
+  document.addEventListener('click', ()=>{
+    const ativo = document.querySelector('nav.app-nav button.ativo');
+    if(ativo && ativo.dataset.view==='leitura'){
+      setTimeout(()=>{ campoCodigo.focus(); }, 30);
+    }
+  });
+
+  campoCodigo.addEventListener('keydown', (e)=>{
+    if(e.key==='Enter'){
+      e.preventDefault();
+      const codigo = campoCodigo.value.trim();
+      campoCodigo.value='';
+      if(codigo) processarLeitura(codigo);
+    }
+  });
+
+  async function processarLeitura(codigo){
+    const fb = document.getElementById('feedback');
+    if(!tipoSelecionado){
+      fb.className = 'feedback erro';
+      fb.innerHTML = '<div class="nome">Selecione café ou almoço</div><div>Escolha o tipo de refeição antes de ler o crachá.</div>';
+      return;
+    }
+    const aluno = await getAluno(codigo);
+    if(!aluno){
+      fb.className = 'feedback erro';
+      fb.innerHTML = '<div class="nome">Código não encontrado</div><div>'+escapeHtml(codigo)+'</div>';
+      return;
+    }
+    const agora = new Date();
+    await addRegistro({codigo:aluno.codigo, nome:aluno.nome, turma:aluno.turma, tipo:tipoSelecionado, timestamp:agora.toISOString(), data:hojeStr()});
+    const registros = await getAllRegistros();
+    const doAluno = registros.filter(r=>r.codigo===aluno.codigo && r.data===hojeStr() && r.tipo===tipoSelecionado);
+    fb.className = 'feedback ok';
+    fb.innerHTML = '<div class="nome">'+escapeHtml(aluno.nome)+'</div><div>'+(tipoSelecionado==='cafe'?'☕ Café':'🍛 Almoço')+' registrado — '+doAluno.length+'ª vez hoje nesse tipo</div>';
+    renderTabelaHoje();
+  }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function renderTabelaHoje(){
+    const [alunos, registros] = await Promise.all([getAllAlunos(), getAllRegistros()]);
+    const hoje = registros.filter(r=>r.data===hojeStr());
+    const tbody = document.getElementById('tabela-hoje');
+    tbody.innerHTML = alunos.map(a=>{
+      const cafe = hoje.filter(r=>r.codigo===a.codigo && r.tipo==='cafe').length;
+      const almoco = hoje.filter(r=>r.codigo===a.codigo && r.tipo==='almoco').length;
+      return '<tr><td>'+escapeHtml(a.nome)+'</td><td>'+escapeHtml(a.turma||'')+'</td><td>'+cafe+'</td><td>'+almoco+'</td></tr>';
+    }).join('') || '<tr><td colspan="4" style="color:var(--muted)">Nenhum aluno cadastrado ainda.</td></tr>';
+  }
+
+  // ---------- Alunos ----------
+  document.getElementById('btn-cadastrar').addEventListener('click', async ()=>{
+    const nome = document.getElementById('novo-nome').value.trim();
+    const turma = document.getElementById('novo-turma').value.trim();
+    if(!nome){ alert_fallback('Digite o nome do aluno.'); return; }
+    const codigo = await proximoCodigo();
+    await addAluno({codigo, nome, turma});
+    document.getElementById('novo-nome').value='';
+    document.getElementById('novo-turma').value='';
+    renderListaAlunos();
+  });
+
+  async function renderListaAlunos(){
+    const alunos = await getAllAlunos();
+    const el = document.getElementById('lista-alunos');
+    el.innerHTML = alunos.map(a=>
+      '<div class="item"><div><strong>'+escapeHtml(a.nome)+'</strong><br><span class="tag">'+escapeHtml(a.turma||'sem turma')+'</span></div><span class="tag">'+a.codigo+'</span></div>'
+    ).join('') || '<p style="color:var(--muted)">Nenhum aluno cadastrado ainda.</p>';
+  }
+
+  // ---------- Crachás ----------
+  async function renderCrachas(){
+    const alunos = await getAllAlunos();
+    const grid = document.getElementById('grid-crachas');
+    grid.innerHTML = alunos.map(a=>
+      '<div class="cracha"><div class="nome">'+escapeHtml(a.nome)+'</div><div class="turma">'+escapeHtml(a.turma||'')+'</div><div class="qr" id="qr-'+a.codigo+'"></div><div class="codigo">'+a.codigo+'</div></div>'
+    ).join('');
+    alunos.forEach(a=>{
+      const el = document.getElementById('qr-'+a.codigo);
+      if(el && window.QRCode){
+        el.innerHTML='';
+        new QRCode(el, {text:a.codigo, width:120, height:120});
+      }
+    });
+  }
+
+  // ---------- Contagem ----------
+  async function renderContagem(){
+    const [alunos, registros] = await Promise.all([getAllAlunos(), getAllRegistros()]);
+    const tbody = document.getElementById('tabela-contagem');
+    tbody.innerHTML = alunos.map(a=>{
+      const cafe = registros.filter(r=>r.codigo===a.codigo && r.tipo==='cafe').length;
+      const almoco = registros.filter(r=>r.codigo===a.codigo && r.tipo==='almoco').length;
+      return '<tr><td>'+escapeHtml(a.nome)+'</td><td>'+escapeHtml(a.turma||'')+'</td><td>'+cafe+'</td><td>'+almoco+'</td><td>'+(cafe+almoco)+'</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="color:var(--muted)">Nenhum aluno cadastrado ainda.</td></tr>';
+  }
+
+  document.getElementById('btn-copiar-csv').addEventListener('click', async ()=>{
+    const [alunos, registros] = await Promise.all([getAllAlunos(), getAllRegistros()]);
+    let csv = 'nome,turma,cafe,almoco,total\n';
+    alunos.forEach(a=>{
+      const cafe = registros.filter(r=>r.codigo===a.codigo && r.tipo==='cafe').length;
+      const almoco = registros.filter(r=>r.codigo===a.codigo && r.tipo==='almoco').length;
+      csv += [a.nome, a.turma||'', cafe, almoco, cafe+almoco].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')+'\n';
+    });
+    try{
+      await navigator.clipboard.writeText(csv);
+      document.getElementById('copia-status').textContent = 'CSV copiado! Cole num e-mail ou planilha.';
+    }catch(e){
+      document.getElementById('copia-status').textContent = 'Não foi possível copiar automaticamente neste navegador.';
+    }
+    setTimeout(()=>{document.getElementById('copia-status').textContent='';}, 4000);
+  });
+
+  async function renderQrTeste(){
+    const el = document.getElementById('qr-teste');
+    if(!el || !window.QRCode) return;
+    const aluno = await getAluno('ALU0001');
+    if(!aluno) return;
+    el.innerHTML = '';
+    new QRCode(el, {text: aluno.codigo, width:140, height:140});
+  }
+
+  // ---------- Inicialização ----------
+  (async function init(){
+    await seedTeste();
+    atualizarTipoAutomatico();
+    renderTabelaHoje();
+    renderQrTeste();
+  })();
+
+})();
+</script>
+</body>
+</html>
